@@ -1,9 +1,3 @@
-"""Service-neutral SuperSpinner transport. Python 3.8+, PulseAudio/PipeWire.
-
-TX -> system virtual microphone NearS_TX_Microphone (source tx_mic)
-RX <- system virtual speaker NearS_RX (sink rx_sink)
-No browser/app auto start or automatic stream routing.
-"""
 import argparse, csv, json, os, select, shutil, subprocess as sp, sys, threading, time, wave
 from pathlib import Path
 for _k in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):

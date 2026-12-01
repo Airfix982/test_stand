@@ -1,6 +1,3 @@
-"""Load unmodified student cipher definitions, omitting offline WAV harness utilities.
-Do not run side-effect tests in original source; turn off Numba disk cache only.
-"""
 import ast
 from functools import lru_cache
 from pathlib import Path

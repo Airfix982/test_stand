@@ -1,9 +1,3 @@
-"""Service-neutral SuperSpinner transport. Python 3.8+, PulseAudio/PipeWire.
-
-TX -> system virtual microphone NearS_TX_Microphone (source tx_mic)
-RX <- system virtual speaker NearS_RX (sink rx_sink)
-No browser/app auto start or automatic stream routing.
-"""
 import argparse, csv, json, os, select, shutil, subprocess as sp, sys, threading, time, wave
 from pathlib import Path
 for _k in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
@@ -14,17 +8,20 @@ from sync.v2_timepack import FixedGuardSyncV1, SyncV1Config, makeGuardBank
 
 FS, WFS, N, GUARD, FRAME = 16000, 20000, 320, 80, 400
 
-def pcm(x):
+def pcm(x): # из флот в инты
     return np.clip(np.rint(np.clip(np.asarray(x, dtype=np.float64), -1, 1)*32768), -32768, 32767).astype('<i2')
 
-def floats(x):
+def floats(x): # из интов в флоты
     return np.asarray(x, dtype='<i2').astype(np.float32)/32768
 
-def wav(path, rate):
-    w = wave.open(str(path), 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+def wav(path, rate): # настройка файла для записи 
+    w = wave.open(str(path), 'wb'); 
+    w.setnchannels(1); 
+    w.setsampwidth(2); 
+    w.setframerate(rate)
     return w
 
-def readn(f, n):
+def readn(f, n): # читает байты из потока
     buf = bytearray()
     while len(buf) < n:
         b = f.read(n-len(buf))
@@ -32,7 +29,7 @@ def readn(f, n):
         buf.extend(b)
     return bytes(buf)
 
-def physical(kind, value):
+def physical(kind, value):  # ищет устройства
     names = [r.split()[1] for r in pactl('list','short',kind).splitlines() if len(r.split())>1]
     if value:
         if value not in names: raise ValueError('Unknown device %s. Use: pactl list short %s' % (value, kind))
@@ -45,7 +42,7 @@ def physical(kind, value):
     if not matches: raise RuntimeError('No physical %s; select with --mic/--speaker' % kind)
     return matches[0]
 
-def start_pcm_input(file_path, source_name, rate):
+def start_pcm_input(file_path, source_name, rate): # запускает получение в внешнем процессе, из виртуалки или файла
     if file_path:
         if not Path(file_path).is_file(): raise FileNotFoundError(file_path)
         if not shutil.which('ffmpeg'): raise RuntimeError('File input needs ffmpeg: sudo apt install ffmpeg')
@@ -55,11 +52,11 @@ def start_pcm_input(file_path, source_name, rate):
         cmd = ['parec','--raw','--format=s16le','--channels=1','--rate='+str(rate),'--device='+source_name]
     return sp.Popen(cmd,stdout=sp.PIPE,bufsize=0)
 
-def start_player(sink, rate):
+def start_player(sink, rate): # Запускает paplay — процесс воспроизведения аудио через PulseAudio.
     return sp.Popen(['paplay','--raw','--format=s16le','--channels=1','--rate='+str(rate),
                      '--device='+sink],stdin=sp.PIPE,bufsize=0)
 
-def stop_proc(p, play=False):
+def stop_proc(p, play=False): # корректно завершает внешний процесс
     if p is None:return
     if play and p.stdin:
         try:p.stdin.close()
@@ -70,7 +67,7 @@ def stop_proc(p, play=False):
     try:p.wait(timeout=2)
     except sp.TimeoutExpired:p.kill();p.wait()
 
-def mode_keys(stop, mode, capture, allow_mode):
+def mode_keys(stop, mode, capture, allow_mode): # обрабатывает ввод в консоль
     while not stop.is_set():
         try:ready,_,_=select.select([sys.stdin],[],[],0.2)
         except (OSError,ValueError):return
@@ -86,11 +83,11 @@ def mode_keys(stop, mode, capture, allow_mode):
             if capture and capture.poll() is None: capture.terminate()
             return
 
-def make_sync(on_frame,on_event):
+def make_sync(on_frame,on_event): # враппер синхронизатора
     return FixedGuardSyncV1(SyncV1Config(rate=WFS,frameSamples=FRAME,coreSamples=N,
         guardSamples=GUARD,spinnerSize=8,superSpinnerSize=8),on_frame,on_event)
 
-def input_options(a):
+def input_options(a): # всякие проверки корректности запуска
     if a.scenario == 'message' and a.role == 'tx' and not a.source_file:
         raise ValueError('For voice-message TX supply --source-file /path/to/audio.wav')
     if a.source_file and a.role!='tx': raise ValueError('--source-file is for TX only')
@@ -102,9 +99,15 @@ def tx(a):
     input_options(a)
     c=a.cipher(a.secret)
     mic=physical('sources',a.mic) if not a.source_file else None
-    root=Path(a.out).resolve();root.mkdir(parents=True,exist_ok=True)
+    root=Path(a.out).resolve();
+    root.mkdir(parents=True,exist_ok=True)
     bank=np.asarray(makeGuardBank(WFS,GUARD,64),dtype=np.float32)
-    stop=threading.Event();capture=player=None;count=0;cpu=0.;source_done=False
+    stop=threading.Event()
+    capture=None
+    player=None
+    count=0
+    cpu=0.0
+    source_done=False
     try:
         with VirtualAudio('tx'):
             print('\n[TX READY] Microphone: NearS_TX_Microphone (Pulse source: tx_mic)')
@@ -252,23 +255,25 @@ def selftest(a):
     print('[PASS] %s 64/64 synced, RMSE %.5f'%(a.name,np.sqrt(np.mean(errs))),flush=True)
     c.close()
 
-def main(cipher,name,default_scenario='call'):
-    p=argparse.ArgumentParser(description='NearS '+name+' service-neutral audio test')
-    p.add_argument('--role',required=True,choices=['tx','rx','selftest'])
+def main(cipher, name, default_scenario='call'):
+    p=argparse.ArgumentParser()
+    p.add_argument('--role',required=True,choices=['tx','rx'])
+    p.add_argument('--mode',choices=['raw','correct','wrong'],default='correct')
     p.add_argument('--scenario',choices=['call','message'],default=default_scenario)
     p.add_argument('--source-file',help='TX: any ffmpeg-decodable audio file, mono/resampled to 16k internally')
     p.add_argument('--received-file',help='RX message: decoded audio/media downloaded from service, internally 20k mono')
     p.add_argument('--secret',default=os.getenv('NEARS_ALGO_SECRET','nears-test'))
-    p.add_argument('--listen-mode',choices=['raw','correct','wrong'],default='correct')
-    p.add_argument('--wrong-shift',type=int,default=64)
     p.add_argument('--index-offset',type=int,default=0,help='RX: absolute frame offset; use for delayed streams if known')
     p.add_argument('--payload-gain',type=float,default=1.)
     p.add_argument('--guard-amp',type=float,default=.12)
-    p.add_argument('--mic');p.add_argument('--speaker')
+    p.add_argument('--mic');
+    p.add_argument('--speaker')
     p.add_argument('--no-play',action='store_false',dest='play',help='RX do not play into physical speakers')
     p.add_argument('--duration',type=float,default=0.)
-    p.add_argument('--out',default='/tmp/nears_service_'+name)
-    a=p.parse_args();a.cipher=cipher;a.name=name
+    p.add_argument('--out',default='/tmp/alg1')
+    a=p.parse_args()
+    a.cipher=cipher
+    a.name=name
     if a.index_offset%64: p.error('--index-offset must be a multiple of 64; PN cycle=64')
     if not (0<a.payload_gain<=1):p.error('--payload-gain must be in (0,1]')
     if a.role=='tx':tx(a)

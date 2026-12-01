@@ -122,6 +122,7 @@ class FixedGuardSyncV1:
         if self.cfg.spinnerSize != 8 or self.cfg.superSpinnerSize not in (1, 8):
             raise ValueError("super-spinner requires spinnerSize=8 and superSpinnerSize=1 or 8")
         self.guardCycle = self.cfg.spinnerSize * self.cfg.superSpinnerSize
+        # spinner size
         self.guards = makeGuardBank(self.cfg.rate, self.cfg.guardSamples, self.guardCycle)
         self.detectorTaps = firwin(31, [300, 3400], pass_zero=False, fs=self.cfg.rate).astype(np.float32)
         self.detectorHalf = (len(self.detectorTaps) - 1) // 2
@@ -195,7 +196,7 @@ class FixedGuardSyncV1:
             a = self.cfg.wallAlpha
             self.epochWall = (1.0 - a) * self.epochWall + a * observedEpoch
 
-    def _bankCorrRange(self, lo, hi, codes=None):
+    def _bankCorrRange(self, lo, hi, codes=None): # correlationRange
         L = self.cfg.guardSamples
         half = self.detectorHalf
         lo = max(int(lo), self.buf.base + half)
@@ -209,11 +210,8 @@ class FixedGuardSyncV1:
         if len(x) < L:
             return (None, None)
         # A cumulative sum is much cheaper than convolving an 80-tap rectangle.
-        power = np.concatenate(([0.0], np.cumsum(x.astype(np.float64) ** 2)))
-        energy = np.sqrt(np.maximum(0.0, power[L:] - power[:-L])).astype(np.float32)
         ix = np.arange(self.guardCycle) if codes is None else np.asarray(codes, dtype=int)
         templates = self.detectorGuards[ix]
-        norms = self.detectorGuardNorms[ix]
         npositions = len(x) - L + 1
 
         if npositions >= 320 and len(ix) >= 16:
@@ -235,6 +233,9 @@ class FixedGuardSyncV1:
 
         # FFT roundoff over true silence must NEVER create fake correlations > 1.
         # A mathematical normalized correlation lives in [-1, 1].
+        power = np.concatenate(([0.0], np.cumsum(x.astype(np.float64) ** 2)))
+        energy = np.sqrt(np.maximum(0.0, power[L:] - power[:-L])).astype(np.float32)
+        norms = self.detectorGuardNorms[ix]
         denominator = energy[np.newaxis, :] * norms[:, np.newaxis]
         corr = np.zeros_like(corrNumerator, dtype=np.float32)
         np.divide(corrNumerator, denominator, out=corr, where=denominator > 1e-5)
@@ -517,6 +518,7 @@ class FixedGuardSyncV1:
         # Only NEW candidate start positions. _findTrains itself includes enough
         # future samples to confirm the full PN sequence for every candidate.
         self.lastAcquireCheckedHi = hi
+        
         trains = self._findTrains(lo, hi, self.cfg.acquireThreshold, self.cfg.acquireConfirm)
         if not trains:
             return False
