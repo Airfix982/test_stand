@@ -8,7 +8,7 @@ import importlib
 
 
 import algoss.script.utils as utils
-from algoss.script.codec_transport import codec_roundtrip_inplace
+from algoss.script.codec_transport import codecRoundtripInplace
 importlib.reload(utils)
 me = utils
 
@@ -306,7 +306,7 @@ def test_3_run(
         chunk_samples=chunk_samples,
     )
     
-    codec_roundtrip_inplace(enc, new_format, bitrate)
+    codecRoundtripInplace(enc, new_format, bitrate)
     # if org_format is not None and new_format is not None:
     #     me.emulate_format_convertion(enc, org_format, new_format, codec, bitrate)
         # enc = enc+"."+str(new_format)

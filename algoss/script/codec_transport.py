@@ -6,14 +6,12 @@ import numpy as np
 from scipy.io import wavfile
 
 
-def codec_roundtrip_inplace(enc, new_format, bitrate=None):
+def codecRoundtripInplace(enc, new_format, bitrate=None):
     enc = Path(enc)
     original = enc.with_name("org_" + enc.name)
-
     if (new_format is None):
         original.unlink(missing_ok=True)
         return
-
     fmt = str(new_format).lower().lstrip(".")
     if (fmt not in ("mp3", "ogg", "opus")):
         raise ValueError(f"codec isnt supported: {new_format}")
@@ -40,27 +38,15 @@ def codec_roundtrip_inplace(enc, new_format, bitrate=None):
 
     enc.replace(original)
     compressed = Path(str(enc) + (".ogg" if opus else ".mp3"))
-    options = (
-        ["-ar", "48000", "-c:a", "libopus", "-application", "audio"]
-        if opus else
-        ["-ar", "44100", "-c:a", "libmp3lame"]
-    )
-    br = str(bitrate or ("96k" if opus else "128k"))
+    options = (["-ar", "48000", "-c:a", "libopus", "-application", "audio"] if opus else ["-ar", "44100", "-c:a", "libmp3lame"])
+    bit_rate = str(bitrate or ("96k" if opus else "128k"))
 
     base = ["ffmpeg", "-y", "-nostdin", "-hide_banner", "-loglevel", "error"]
 
-    subprocess.run(base + [
-        "-i", str(original), "-map", "0:a:0", "-vn", "-ac", "1",
-        *options, "-b:a", br, str(compressed)
-    ], check=True)
-
-    subprocess.run(base + [
-        "-i", str(compressed), "-map", "0:a:0", "-vn", "-ac", "1",
-        "-ar", str(fs), "-c:a", pcm, str(enc)
-    ], check=True)
+    subprocess.run(base + ["-i", str(original), "-map", "0:a:0", "-vn", "-ac", "1", *options, "-b:a", bit_rate, str(compressed)], check=True)
+    subprocess.run(base + ["-i", str(compressed), "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(fs), "-c:a", pcm, str(enc)], check=True)
 
     actual_fs, decoded = wavfile.read(enc)
-
     if (actual_fs != fs or decoded.dtype != original_dtype):
         raise ValueError("codec didnt restore wav rate or dtype")
 
@@ -82,5 +68,4 @@ def codec_roundtrip_inplace(enc, new_format, bitrate=None):
         print(f"codec len aligned: {delta:+d} samples", flush=True)
 
     wavfile.write(enc, fs, decoded)
-
-    print(f"CODEC {fmt}: {original.name} -> "f"{compressed.name} -> {enc.name}", flush=True)
+    print(f"codec {fmt}: {original.name} -> "f"{compressed.name} -> {enc.name}", flush=True)
