@@ -7,23 +7,22 @@ from scipy.io import wavfile
 
 
 def codec_roundtrip_inplace(enc, new_format, bitrate=None):
-    """Save original ciphertext; replace enc.wav with codec-decoded WAV."""
     enc = Path(enc)
     original = enc.with_name("org_" + enc.name)
 
-    if new_format is None:
+    if (new_format is None):
         original.unlink(missing_ok=True)
         return
 
     fmt = str(new_format).lower().lstrip(".")
-    if fmt not in ("mp3", "ogg", "opus"):
-        raise ValueError(f"Unsupported codec format: {new_format}")
+    if (fmt not in ("mp3", "ogg", "opus")):
+        raise ValueError(f"codec isnt supported: {new_format}")
 
     opus = fmt in ("ogg", "opus")
 
     fs, data = wavfile.read(enc, mmap=True)
-    if data.ndim != 1:
-        raise ValueError("Codec transport expects mono WAV")
+    if (data.ndim != 1):
+        raise ValueError("wav mustbe mono")
 
     pcm = {
         np.dtype("uint8"): "pcm_u8",
@@ -32,16 +31,14 @@ def codec_roundtrip_inplace(enc, new_format, bitrate=None):
         np.dtype("float32"): "pcm_f32le",
     }.get(data.dtype)
 
-    if pcm is None:
-        raise ValueError(f"Unsupported encrypted WAV dtype: {data.dtype}")
+    if (pcm is None):
+        raise ValueError(f"enc wav type not supprted: {data.dtype}")
 
     expected_len = len(data)
     original_dtype = data.dtype
     del data
 
-    # Move clean ciphertext to org_encN.wav.
     enc.replace(original)
-
     compressed = Path(str(enc) + (".ogg" if opus else ".mp3"))
     options = (
         ["-ar", "48000", "-c:a", "libopus", "-application", "audio"]
@@ -50,10 +47,7 @@ def codec_roundtrip_inplace(enc, new_format, bitrate=None):
     )
     br = str(bitrate or ("96k" if opus else "128k"))
 
-    base = [
-        "ffmpeg", "-y", "-nostdin",
-        "-hide_banner", "-loglevel", "error"
-    ]
+    base = ["ffmpeg", "-y", "-nostdin", "-hide_banner", "-loglevel", "error"]
 
     subprocess.run(base + [
         "-i", str(original), "-map", "0:a:0", "-vn", "-ac", "1",
@@ -67,48 +61,26 @@ def codec_roundtrip_inplace(enc, new_format, bitrate=None):
 
     actual_fs, decoded = wavfile.read(enc)
 
-    if actual_fs != fs or decoded.dtype != original_dtype:
-        raise ValueError("Codec did not restore WAV rate/dtype")
+    if (actual_fs != fs or decoded.dtype != original_dtype):
+        raise ValueError("codec didnt restore wav rate or dtype")
 
     
     delta = len(decoded) - expected_len
 
-    # Допускаем небольшую погрешность длительности
-    # после ресемплинга и MP3/Opus (не более 5 мс).
     max_delta = max(32, int(round(fs * 0.005)))
+    if (abs(delta) > max_delta):
+        raise ValueError("length diff is tii much")
 
-    if abs(delta) > max_delta:
-        raise ValueError(
-            f"Codec changed length too much: "
-            f"{expected_len} -> {len(decoded)}, "
-            f"limit={max_delta}"
-        )
-
-    if delta > 0:
-        # Лишние отсчёты в конце.
+    if (delta > 0):
         decoded = decoded[:expected_len]
 
-    elif delta < 0:
-        # Дополняем хвост тишиной.
-        silence = 128 if decoded.dtype == np.uint8 else 0
-        decoded = np.pad(
-            decoded,
-            (0, -delta),
-            mode="constant",
-            constant_values=silence
-        )
+    elif (delta < 0):
+        silence = 128 if (decoded.dtype == np.uint8) else 0
+        decoded = np.pad(decoded, (0, -delta), mode="constant", constant_values=silence)
 
     if delta:
-        print(
-            f"Codec length aligned: {delta:+d} samples",
-            flush=True
-        )
+        print(f"codec len aligned: {delta:+d} samples", flush=True)
 
     wavfile.write(enc, fs, decoded)
 
-
-    print(
-        f"CODEC {fmt}: {original.name} -> "
-        f"{compressed.name} -> {enc.name}",
-        flush=True
-    )
+    print(f"CODEC {fmt}: {original.name} -> "f"{compressed.name} -> {enc.name}", flush=True)
