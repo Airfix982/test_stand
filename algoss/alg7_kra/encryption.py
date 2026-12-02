@@ -50,7 +50,8 @@ class Encryption_class:
 		key = 0;
 		for bit in keybits:
 			key = (key << 1) | bit
-		return int((param + key) % self.quantization_levels)
+		return int((int(param) + int(key)) % int(self.quantization_levels))
+		# return int((param + key) % self.quantization_levels)
 
 	def Encrypt_rotation(self, param, keybits):
 		param_enc = self.encipher_timbre(param, keybits)
@@ -60,7 +61,8 @@ class Encryption_class:
 		key = 0;
 		for bit in keybits:
 			key = (key << 1) | bit
-		return int((param - key) % self.quantization_levels)
+		return ((int(param) - int(key)) % int(self.quantization_levels))
+		# return int((param - key) % self.quantization_levels)
 
 	def Decrypt_rotation(self, param, keybits):	
 		param_dec = self.decipher_timbre(param, keybits)
