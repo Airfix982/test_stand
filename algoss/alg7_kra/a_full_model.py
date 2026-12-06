@@ -52,10 +52,6 @@ pitch_indices_rec, energy_indices_rec, timbre_indices_rec = my_synthetizer.analy
 print("step 7")
 pitch_indices_dec, energy_indices_dec, timbre_indices_dec = my_encryptor.speech_decryption(pitch_indices_rec, energy_indices_rec, timbre_indices_rec, keybits)
 
-# ###### SPEECH SYNTHESIS ######
-print("step 8")
-my_speech_synthesizer.synthesize_speech(pitch_indices_dec, energy_indices_dec, timbre_indices_dec) # save to file / input of the narrowband (8kHz) LPCNet
-
 print("Finished")
 
 
