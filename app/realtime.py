@@ -336,7 +336,7 @@ def rx(args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--role', required=True, choices=['tx','rx'])
-    parser.add_argument('--alg', choices=['1','2','3','5','6','7'], required=True)
+    parser.add_argument('--alg', choices=['1','2','3','5','6','7','8'], required=True)
     parser.add_argument('--listen-mode', choices=['raw','correct','wrong'], default='correct')
     parser.add_argument('--src-file', '--source-file', dest='source_file')
     parser.add_argument('--payload-gain', type=float, default=1.0)
@@ -360,7 +360,8 @@ def getCipher(args):
         '3': 'algoss.alg3_lossless.adapter',
         '5': 'algoss.alg5_emd.adapter',
         '6': 'algoss.alg6_wht.adapter',
-        '7': 'algoss.alg7_kra.adapter'
+        '7': 'algoss.alg7_kra.adapter',
+        '8': 'algoss.alg8_aes.adapter'
     }
     Cipher = import_module(modules[args.alg]).Cipher
     return Cipher(args.secret)
